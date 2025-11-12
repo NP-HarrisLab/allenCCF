@@ -3,25 +3,20 @@
 % ------------------------------------------------------------------------
 
 
-%% ENTER FILE LOCATION AND PROBE-SAVE-NAME
-
-
 % directory of histology
-processed_images_folder = 'C:\Drive\Histology\brainX\processed'; 
+processed_images_folder = 'Z:\Psilocybin\Histology\T16\processed'; 
 
 % name the saved probe points, to avoid overwriting another set of probes going in the same folder
-probe_save_name_suffix = ''; 
+probe_save_name_suffix = 'mPFC'; 
 
 % directory of reference atlas files
-annotation_volume_location = 'C:\Drive\Histology\annotation_volume_10um_by_index.npy';
-structure_tree_location = 'C:\Drive\Histology\structure_tree_safe_2017.csv';
-template_volume_location = 'C:\Drive\Histology\template_volume_10um.npy';
+annotation_volume_location = 'D:\Psilocybin\Histology\Atlas\annotation_volume_10um_by_index.npy';
+structure_tree_location = 'D:\Psilocybin\Histology\Atlas\structure_tree_safe_2017.csv';
+template_volume_location = 'D:\Psilocybin\Histology\Atlas\template_volume_10um.npy';
 
 % plane to view ('coronal', 'sagittal', 'transverse')
 plane = 'coronal';
 
-
-%% GET PROBE TRAJECTORY POINTS
 
 % load the reference brain and region annotations
 if ~exist('av','var') || ~exist('st','var') || ~exist('tv','var')
@@ -47,7 +42,7 @@ end
 f = figure('Name','Atlas Viewer'); 
 
 % show histology in Slice Viewer
-try; figure(slice_figure_browser); title('');
+try figure(slice_figure_browser); title('');
 catch; slice_figure_browser = figure('Name','Slice Viewer'); end
 reference_size = size(tv_plot);
 sliceBrowser(slice_figure_browser, processed_images_folder, f, reference_size);
