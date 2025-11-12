@@ -161,7 +161,9 @@ end
 % end
 borders = region_borders;
 
-
+if ann_type == 1
+    id = zeros(1, length(borders)-1, 'int32');
+end
 
 % plot a 2D shape at each border
 for b = 1:length(borders)-1    
@@ -204,12 +206,13 @@ for b = 1:length(borders)-1
         acr_for_table{b} = st.acronym{ann(borders(b)+1)};
         name{b} = st.safe_name{ann(borders(b)+1)};
         annBySegment(b) = ann(borders(b)+1); 
+        id(b) = st.id(ann(borders(b)+1));
     end
 end
 yc(borders(2)) = 0;
 if show_region_table && ann_type==1
-    borders_table = table(yc(borders(2:end-1))', yc(borders(3:end))', acr_for_table(2:end)', name(2:end)', annBySegment(2:end)', ...
-     'VariableNames', {'upperBorder', 'lowerBorder', 'acronym', 'name', 'avIndex'})
+    borders_table = table(yc(borders(2:end-1))', yc(borders(3:end))', acr_for_table(2:end)', name(2:end)', annBySegment(2:end)', id(2:end)', ...
+     'VariableNames', {'upperBorder', 'lowerBorder', 'acronym', 'name', 'avIndex', 'id'})
 end
 
 

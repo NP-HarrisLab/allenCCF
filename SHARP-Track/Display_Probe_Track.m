@@ -5,15 +5,15 @@
 %% ENTER PARAMETERS AND FILE LOCATION
 
 % file location of probe points
-processed_images_folder = 'C:\Drive\Histology\brainX\processed';
+processed_images_folder = 'Z:\Psilocybin\Histology\T16\processed';
 
 % directory of reference atlas files
-annotation_volume_location = 'C:\Drive\Histology\for tutorial\annotation_volume_10um_by_index.npy';
-structure_tree_location = 'C:\Drive\Histology\for tutorial\structure_tree_safe_2017.csv';
+annotation_volume_location = 'D:\Psilocybin\Histology\Atlas\annotation_volume_10um_by_index.npy';
+structure_tree_location = 'D:\Psilocybin\Histology\Atlas\structure_tree_safe_2017.csv';
 
 % name of the saved probe points
 % probe_save_name_suffix = 'electrode_track_1';
-probe_save_name_suffix = '';
+probe_save_name_suffix = {'mPFC', 'vHPC'}; % can be a single entry or a list, e.g. {'mPFC', 'vHPC'}
 
 % either set to 'all' or a list of indices from the clicked probes in this file, e.g. [2,3]
 probes_to_analyze = 'all';  % [1 2]
@@ -22,10 +22,10 @@ probes_to_analyze = 'all';  % [1 2]
 % key parameters
 % --------------
 % how far into the brain did you go from the surface, either for each probe or just one number for all -- in mm
-probe_lengths = 4; 
+probe_lengths = {2.85, 5}; % single entry or list
 
 % from the bottom tip, how much of the probe contained recording sites -- in mm
-active_probe_length = 3.84;
+active_probe_length = 10; % 3.84;
 
 % distance queried for confidence metric -- in um
 probe_radius = 100; 
@@ -34,7 +34,7 @@ probe_radius = 100;
 show_parent_category = false; 
 
 % plot this far or to the bottom of the brain, whichever is shorter -- in mm
-distance_past_tip_to_plot = .5;
+distance_past_tip_to_plot = 0;
 
 % set scaling e.g. based on lining up the ephys with the atlas
 % set to *false* to get scaling automatically from the clicked points
@@ -60,8 +60,14 @@ black_brain = true;
 
 % close all
 
+% create a new figure with wireframe
+fwireframe = plotBrainGrid([], [], [], black_brain);
+hold on; 
+fwireframe.InvertHardcopy = 'off';
 
-
+%% Loop over different probe recordings
+for probe_name_idx = 1:length(probe_save_name_suffix)
+    current_probe_save_name = probe_save_name_suffix{probe_name_idx};
 
 %% GET AND PLOT PROBE VECTOR IN ATLAS SPACE
 
@@ -82,10 +88,10 @@ elseif strcmp(plane,'transverse')
 end
 
 % load probe points
-probePoints = load(fullfile(processed_images_folder, ['probe_points' probe_save_name_suffix]));
+probePoints = load(fullfile(processed_images_folder, ['probe_points' current_probe_save_name]));
 ProbeColors = .75*[1.3 1.3 1.3; 1 .75 0;  .3 1 1; .4 .6 .2; 1 .35 .65; .7 .7 .9; .65 .4 .25; .7 .95 .3; .7 0 0; .6 0 .7; 1 .6 0]; 
 % order of colors: {'white','gold','turquoise','fern','bubble gum','overcast sky','rawhide', 'green apple','purple','orange','red'};
-fwireframe = [];
+% fwireframe = [];
 
 % scale active_probe_length appropriately
 active_probe_length = active_probe_length*100;
@@ -97,16 +103,7 @@ else
     probes = probes_to_analyze;
 end 
 
-
-
-
-
 %% PLOT EACH PROBE -- FIRST FIND ITS TRAJECTORY IN REFERENCE SPACE
-
-% create a new figure with wireframe
-fwireframe = plotBrainGrid([], [], fwireframe, black_brain);
-hold on; 
-fwireframe.InvertHardcopy = 'off';
 
 for selected_probe = probes
     
@@ -122,10 +119,11 @@ end
 
 
 % get user-defined probe length from experiment
-if length(probe_lengths) > 1
-    probe_length = probe_lengths(selected_probe);
+current_probe_length = probe_lengths{probe_name_idx};
+if length(current_probe_length) > 1
+    probe_length = current_probe_length(selected_probe);
 else
-    probe_length = probe_lengths;
+    probe_length = current_probe_length;
 end
 
 % get the scaling-factor method to use
@@ -135,7 +133,7 @@ if scaling_factor
     disp(['probe scaling of ' num2str(scaling_factor) ' determined by user input']);    
 else
     use_tip_to_get_reference_probe_length = true;
-    disp(['getting probe scaling from histology data...']);
+    disp('getting probe scaling from histology data...');
 end
 
 % get line of best fit through points
@@ -223,7 +221,21 @@ error_length = round(probe_radius / 10);
 
 % find and regions the probe goes through, confidence in those regions, and plot them
 borders_table = plotDistToNearestToTip(m, p, av_plot, st, probe_length_histo, error_length, active_site_start, distance_past_tip_to_plot, show_parent_category, show_region_table, plane); % plots confidence score based on distance to nearest region along probe
-title(['Probe ' num2str(selected_probe)],'color',ProbeColors(selected_probe,:))
 
+% add from tip
+borders_table.upperBorderTip = borders_table.lowerBorder(end) - borders_table.upperBorder;
+borders_table.lowerBorderTip = borders_table.lowerBorder(end) - borders_table.lowerBorder;
+
+% loop through and add all parent regions
+borders_table.ParentRegions = cell(height(borders_table),1);
+for bb = 1:height(borders_table)
+    borders_table.ParentRegions{bb} = getParentRegions(st, borders_table.id(bb));
+end
+
+
+title(['Probe ' num2str(selected_probe)],'color',ProbeColors(selected_probe,:))
+% save borders_table
+writetable(borders_table, fullfile(processed_images_folder, sprintf('borders_table_%s_sh%d.csv', current_probe_save_name, selected_probe-1)))
 pause(.05)
+end
 end
