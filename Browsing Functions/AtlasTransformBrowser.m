@@ -36,6 +36,7 @@ ud.pointHands = cell(1,3);
 ud.probe_view_mode = false;
 ud.currentProbe = 0; ud.ProbeColors = [1 1 1; 1 .75 0;  .3 1 1; .4 .6 .2; 1 .35 .65; .7 .7 1; .65 .4 .25; .7 .95 .3; .7 0 0; .5 0 .6; 1 .6 0]; 
 ud.ProbeColor =  {'white','gold','turquoise','fern','bubble gum','overcast sky','rawhide', 'green apple','red','purple','orange'};
+ud.selectedProbePoint = [];
 ud.getPoint_for_transform =false; ud.pointList_for_transform = zeros(0,2); ud.pointHands_for_transform = [];
 ud.current_pointList_for_transform = zeros(0,2); ud.curr_slice_num = 1;
 ud.clicked = false;
@@ -118,7 +119,7 @@ fprintf(1, 'n: add a new probe \n');
 fprintf(1, 'x: save transform and current atlas location \n');
 fprintf(1, 'l: load transform for current slice; press again to load probe points \n');
 fprintf(1, 's: save current probe \n');
-fprintf(1, 'd: delete most recent probe point or transform point \n');
+fprintf(1, 'd: delete selected probe point (or most recent) or transform point \n');
 fprintf(1, 'w: enable/disable probe viewer mode for current probe  \n');
 
 fprintf(1, '\n Viewing modes: \n');
@@ -170,6 +171,7 @@ switch key_letter
         end  
 % p -- toggle mode to register clicks as probe points        
     case 'p' 
+        ud = clearSelectedProbePoint(ud);
         ud.probe_view_mode = 0;
         if ud.currentProbe < size(ud.pointList,1)
             ud.currentProbe = ud.currentProbe + 1;
@@ -510,6 +512,7 @@ switch key_letter
         end
 % n -- start marking a new probe        
     case 'n' 
+        ud = clearSelectedProbePoint(ud);
         new_num_probes = size(ud.pointList,1) + 1; 
         ud.getPoint_for_transform = false;
         if new_num_probes <= size(ud.ProbeColors,1)
@@ -539,11 +542,58 @@ switch key_letter
         save(fullfile(save_location, ['probe_points' save_suffix]), 'pointList'); disp('probe points saved');        
 % l -- load transform and current slice position and angle        
     case 'l' 
-        slice_name = ud_slice.processed_image_names{ud_slice.slice_num}(1:end-4);
         folder_transformations = fullfile(save_location, ['transformations' filesep]);
+        if ~isfield(ud, 'loaded_all_transforms')
+            ud.loaded_all_transforms = false;
+        end
+        if ~isfield(ud, 'available_transform_slices')
+            ud.available_transform_slices = [];
+        end
+
+        % First l: discover all saved transforms once and cache available slice indices.
+        if ~ud.loaded_all_transforms
+            has_transform = false(1, numel(ud_slice.processed_image_names));
+            for iSlice = 1:numel(ud_slice.processed_image_names)
+                iter_slice_name = ud_slice.processed_image_names{iSlice}(1:end-4);
+                iter_transform_file = fullfile(folder_transformations, [iter_slice_name '_transform_data.mat']);
+                has_transform(iSlice) = exist(iter_transform_file, 'file') == 2;
+            end
+            ud.available_transform_slices = find(has_transform);
+            ud.loaded_all_transforms = true;
+            disp(['found transforms for ' num2str(numel(ud.available_transform_slices)) ' slice(s)']);
+        end
+
         ud.clicked = false;
         try
         if ud.loaded_slice+ud.slice_shift ~= ud_slice.slice_num
+
+            if isempty(ud.available_transform_slices)
+                disp('no saved transforms found in transformations folder');
+                ud.loaded = false;
+                ud.current_pointList_for_transform = zeros(0,2);
+                set(ud.pointHands_for_transform(:), 'Visible', 'off');
+                set(f, 'UserData', ud);
+                return
+            end
+
+            target_slice_num = ud_slice.slice_num;
+            if ~ismember(target_slice_num, ud.available_transform_slices)
+                target_slice_num = ud.available_transform_slices(1);
+                disp(['no saved transform for slice ' num2str(ud_slice.slice_num) ...
+                    ' -- loading first available transformed slice ' num2str(target_slice_num)]);
+            end
+
+            slice_name = ud_slice.processed_image_names{target_slice_num}(1:end-4);
+            transform_file = fullfile(folder_transformations, [slice_name '_transform_data.mat']);
+
+            if ~exist(transform_file, 'file')
+                disp(['expected transform file missing: ' transform_file]);
+                set(f, 'UserData', ud);
+                return
+            end
+
+            ud_slice.slice_num = target_slice_num;
+            set(slice_figure, 'UserData', ud_slice);
             
             ud.curr_slice_num = ud_slice.slice_num;
             
@@ -552,7 +602,7 @@ switch key_letter
             delete(ud.overlayAx); ud.overlayAx = [];
             
             % load transform data
-            transform_data = load(fullfile(folder_transformations, [slice_name '_transform_data.mat']));  
+            transform_data = load(transform_file);  
             transform_data = transform_data.save_transform;
 
             % load new transform
@@ -567,8 +617,9 @@ switch key_letter
             % load allen ref location
             ud.currentSlice = transform_data.allen_location{1}; ud.currentAngle = transform_data.allen_location{2};
 
-            % create transformed histology image
-            current_slice_image = flip(get(ud_slice.im, 'CData'),1); R = imref2d(size(ud.ref));
+            % create transformed histology image from selected slice file
+            current_slice_image = imread(fullfile(save_location, [slice_name '.tif']));
+            R = imref2d(size(ud.ref));
             ud.curr_slice_trans = imwarp(current_slice_image, ud.transform, 'OutputView',R);
 
             % update figure
@@ -588,9 +639,16 @@ switch key_letter
             disp('transform loaded -- press ''l'' again now to load probe points');
         else % load probe points
             if ~size(ud.pointList{1,1},1)
-                probe_points = load(fullfile(save_location, ['probe_points' save_suffix]));  disp('probe points loaded')
-                ud.pointList = probe_points.pointList.pointList;
-                ud.pointHands = probe_points.pointList.pointHands;
+                probe_points_file = fullfile(save_location, ['probe_points' save_suffix]);
+                if exist(probe_points_file, 'file')
+                    probe_points = load(probe_points_file);  disp('probe points loaded')
+                elseif exist([probe_points_file '.mat'], 'file')
+                    probe_points = load([probe_points_file '.mat']);  disp('probe points loaded')
+                    ud.pointList = probe_points.pointList.pointList;
+                    ud.pointHands = probe_points.pointList.pointHands;
+                else
+                    disp(['probe points file not found: ' probe_points_file '(.mat)']);
+                end
             else
                 disp('probe points not loaded -- there are already some current probe points')
             end
@@ -604,6 +662,7 @@ switch key_letter
                     ud.pointList{probe,1}(probe_point,1), ud.pointList{probe,1}(probe_point,2), 20, 'ro', ...
                 'MarkerFaceColor', [.1 .1 .1],'MarkerEdgeColor', ud.ProbeColors(probe, :), ...
                 'LineWidth',2);
+                set(ud.pointHands{probe, 1}(probe_point), 'ButtonDownFcn', @(f,k)atlasClickCallback(f, k, slice_figure, save_location));
             
             % set the point plot from the current slice visible
             slice_point_belongs_to = ud.pointHands{probe, 2}(probe_point);
@@ -619,8 +678,10 @@ switch key_letter
         end
         
         ud.slice_shift = 0;
-        catch; 
-            disp(['loading failed']); end
+        catch ME
+            slice_name = ud_slice.processed_image_names{ud_slice.slice_num}(1:end-4);
+            disp(['loading failed for slice ' num2str(ud_slice.slice_num) ' (' slice_name '): ' ME.message]);
+        end
 % d -- delete current transform or most recent probe point            
     case 'd' 
         if ud.getPoint_for_transform
@@ -645,13 +706,31 @@ switch key_letter
             disp('transform point deleted');
             
         elseif ud.currentProbe
-            ud.pointList{ud.currentProbe,1} = ud.pointList{ud.currentProbe,1}(1:end-1,:);
-            ud.pointList{ud.currentProbe,2} = ud.pointList{ud.currentProbe,2}(1:end-1,:);
-            ud.pointList{ud.currentProbe,3} = ud.pointList{ud.currentProbe,3}(:,1:end-1);
-            set(ud.pointHands{ud.currentProbe, 1}(end), 'Visible', 'off'); 
-            ud.pointHands{ud.currentProbe, 1} = ud.pointHands{ud.currentProbe, 1}(1:end-1);
-            ud.pointHands{ud.currentProbe, 2} = ud.pointHands{ud.currentProbe, 2}(1:end-1);
-            disp('probe point deleted')
+            nProbePoints = size(ud.pointList{ud.currentProbe,1},1);
+            if ~nProbePoints
+                disp('no probe points to delete')
+            else
+                if ~isempty(ud.selectedProbePoint) && ud.selectedProbePoint <= nProbePoints
+                    delete_idx = ud.selectedProbePoint;
+                else
+                    delete_idx = nProbePoints;
+                end
+
+                if isgraphics(ud.pointHands{ud.currentProbe, 1}(delete_idx))
+                    delete(ud.pointHands{ud.currentProbe, 1}(delete_idx));
+                end
+
+                ud.pointList{ud.currentProbe,1}(delete_idx,:) = [];
+                ud.pointList{ud.currentProbe,2}(delete_idx) = [];
+                if ~isempty(ud.pointList{ud.currentProbe,3}) && numel(ud.pointList{ud.currentProbe,3}) >= delete_idx
+                    ud.pointList{ud.currentProbe,3}(delete_idx) = [];
+                end
+
+                ud.pointHands{ud.currentProbe, 1}(delete_idx) = [];
+                ud.pointHands{ud.currentProbe, 2}(delete_idx) = [];
+                ud = clearSelectedProbePoint(ud);
+                disp('probe point deleted')
+            end
         end
 end
 % x -- save transform and current slice position and angle
@@ -1030,6 +1109,19 @@ if ud.probe_view_mode && ud.currentProbe
     
 % selecting probe points mode    
 elseif ud.currentProbe > 0
+    if ~isempty(ud.pointHands{ud.currentProbe, 1})
+        selected_ind = find(ud.pointHands{ud.currentProbe, 1} == im, 1, 'first');
+    else
+        selected_ind = [];
+    end
+
+    if ~isempty(selected_ind)
+        ud = selectProbePoint(ud, ud.currentProbe, selected_ind);
+        set(f, 'UserData', ud);
+        return
+    end
+
+    ud = clearSelectedProbePoint(ud);
     clickX = round(keydata.IntersectionPoint(1));
     clickY = round(keydata.IntersectionPoint(2));   
     if ud.showOverlay; clickY = size(ud.ref,1) - clickY; end % overlay inverts Y
@@ -1043,6 +1135,7 @@ elseif ud.currentProbe > 0
     ud.pointHands{ud.currentProbe, 1}(end+1) = scatter(ud.atlasAx, clickX, clickY, 20, 'ro', ...
                 'MarkerFaceColor', [.1 .1 .1],'MarkerEdgeColor', ud.ProbeColors(ud.currentProbe, :), ...
                 'LineWidth',2);
+    set(ud.pointHands{ud.currentProbe, 1}(end), 'ButtonDownFcn', @(f,k)atlasClickCallback(f, k, slice_figure, save_location));
                 
     ud.pointHands{ud.currentProbe, 2}(end+1) = ud_slice.slice_num + ud.slice_shift;
     
@@ -1193,4 +1286,31 @@ if ~isempty(name)
     title(ax, [name{1} ' (' acr{1} ')']);
 else
     title(ax, 'not found');
+end
+
+% ------------------------------------------------
+% clear selected probe point highlight if present
+% ------------------------------------------------
+function ud = clearSelectedProbePoint(ud)
+if ~isempty(ud.selectedProbePoint) && ud.currentProbe > 0 && ...
+        size(ud.pointHands,1) >= ud.currentProbe && ...
+        numel(ud.pointHands{ud.currentProbe,1}) >= ud.selectedProbePoint
+    hSel = ud.pointHands{ud.currentProbe,1}(ud.selectedProbePoint);
+    if isgraphics(hSel)
+        set(hSel, 'MarkerEdgeColor', ud.ProbeColors(ud.currentProbe,:), 'LineWidth', 2, 'SizeData', 20);
+    end
+end
+ud.selectedProbePoint = [];
+
+% ---------------------------------
+% highlight a clicked probe marker
+% ---------------------------------
+function ud = selectProbePoint(ud, probe_ind, point_ind)
+ud = clearSelectedProbePoint(ud);
+if size(ud.pointHands,1) >= probe_ind && numel(ud.pointHands{probe_ind,1}) >= point_ind
+    hSel = ud.pointHands{probe_ind,1}(point_ind);
+    if isgraphics(hSel)
+        set(hSel, 'MarkerEdgeColor', [1 0 0], 'LineWidth', 3, 'SizeData', 28);
+        ud.selectedProbePoint = point_ind;
+    end
 end

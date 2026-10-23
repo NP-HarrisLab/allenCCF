@@ -4,7 +4,7 @@ function transformed_slice_figure = transformed_sliceBrowser(transformed_slice_f
 % go through histology at the same time
 
 transformed_images_folder = fullfile(save_location, ['transformations' filesep]);
-transformed_images = dir([transformed_images_folder filesep '*.tif']);
+transformed_images = dir([transformed_images_folder filesep '*_transformed.tif']);
 
 try
     ud_transformed_slice.transformed_image_names = natsortfiles({transformed_images.name});
@@ -122,7 +122,7 @@ if strcmp(keydata.Key,'leftarrow')
             ud.extra_text = ' (not transformed)';
         end
         % reduce to 3 channels at most
-        color_channels = min( 3, size(image,3));
+        color_channels = min(3, size(current_slice_image,3));
         current_slice_image = current_slice_image(:,:,1:color_channels);
         set(ud.im, 'CData', current_slice_image);
 
@@ -145,7 +145,7 @@ elseif strcmp(keydata.Key,'rightarrow') % break
             ud.extra_text = ' (not transformed)';
         end
         % reduce to 3 channels at most
-        color_channels = min( 3, size(image,3));
+        color_channels = min(3, size(current_slice_image,3));
         current_slice_image = current_slice_image(:,:,1:color_channels);
         set(ud.im, 'CData', current_slice_image);
     end

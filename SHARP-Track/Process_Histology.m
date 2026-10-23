@@ -16,9 +16,9 @@ image_folder = fullfile(save_folder, 'raw');
 
 % name of images, in order anterior to posterior or vice versa
 % once these are downsampled they will be named ['original name' '_processed.tif']
-image_file_names = dir([image_folder filesep '*.tif']); % get the contents of the image_folder
+image_file_names = dir([image_folder filesep '*_mPFC_*.tif']); % get the contents of the image_folder
 image_file_names = natsortfiles({image_file_names.name});
-% image_file_names = {'slide no 2_RGB.tif','slide no 3_RGB.tif','slide no 4_RGB.tif'}; % alternatively, list each image in order
+% image_file_names = {'T24_vHPC_1.tif'}; % alternatively, list each image in order
 
 % if the images are individual slices (as opposed to images of multiple
 % slices, which must be cropped using the cell CROP AND SAVE SLICES)
@@ -71,7 +71,7 @@ end
 % close all figures
 close all
    
-
+%% GO THROUGH AND CHANGE CONTRAST ON IMAGES
 % if the images need to be downsampled to 10um pixels (use_already_downsampled_image = false), 
 % this will downsample and allow you to adjust contrast of each channel of each image from image_file_names
 %

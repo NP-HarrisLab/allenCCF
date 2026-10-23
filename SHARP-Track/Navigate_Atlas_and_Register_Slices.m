@@ -1,13 +1,13 @@
 % ------------------------------------------------------------------------
 %          Run Allen Atlas Browser
 % ------------------------------------------------------------------------
-
+close all;
 
 % directory of histology
-processed_images_folder = 'Z:\Psilocybin\Histology\T16\processed'; 
+processed_images_folder = ['Z:\Psilocybin\Histology\T24\processed']; 
 
 % name the saved probe points, to avoid overwriting another set of probes going in the same folder
-probe_save_name_suffix = 'mPFC'; 
+probe_save_name_suffix = ['mPFC']; 
 
 % directory of reference atlas files
 annotation_volume_location = 'D:\Psilocybin\Histology\Atlas\annotation_volume_10um_by_index.npy';
@@ -16,7 +16,6 @@ template_volume_location = 'D:\Psilocybin\Histology\Atlas\template_volume_10um.n
 
 % plane to view ('coronal', 'sagittal', 'transverse')
 plane = 'coronal';
-
 
 % load the reference brain and region annotations
 if ~exist('av','var') || ~exist('st','var') || ~exist('tv','var')
